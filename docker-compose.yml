@@ -1,0 +1,78 @@
+version: '3.9'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: sentinel-x-backend
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - CORS_ORIGIN=http://localhost:5173
+      - SESSION_DIR=/app/sessions
+      - UPLOAD_DIR=/app/uploads
+      - NODE_ENV=production
+    volumes:
+      - sentinel-sessions:/app/sessions
+      - sentinel-uploads:/app/uploads
+    networks:
+      - sentinel-net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: sentinel-x-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+    networks:
+      - sentinel-net
+    restart: unless-stopped
+
+  selenium-hub:
+    image: selenium/hub:4.12.0
+    container_name: sentinel-selenium-hub
+    ports:
+      - "4444:4444"
+      - "4442:4442"
+      - "4443:4443"
+    networks:
+      - sentinel-net
+    restart: unless-stopped
+
+  selenium-chrome:
+    image: selenium/node-chrome:4.12.0
+    container_name: sentinel-chrome
+    depends_on:
+      - selenium-hub
+    environment:
+      - SE_EVENT_BUS_HOST=selenium-hub
+      - SE_EVENT_BUS_PUBLISH_PORT=4442
+      - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      - SE_NODE_MAX_SESSIONS=5
+      - SE_NODE_OVERRIDE_MAX_SESSIONS=true
+      - JAVA_OPTS=-Xmx2g
+    volumes:
+      - /dev/shm:/dev/shm
+    networks:
+      - sentinel-net
+    restart: unless-stopped
+
+volumes:
+  sentinel-sessions:
+  sentinel-uploads:
+
+networks:
+  sentinel-net:
+    driver: bridge
